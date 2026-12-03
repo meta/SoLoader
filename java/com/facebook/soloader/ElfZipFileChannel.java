@@ -19,6 +19,7 @@ package com.facebook.soloader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.ReadOnlyBufferException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import javax.annotation.Nullable;
@@ -105,6 +106,10 @@ public class ElfZipFileChannel implements ElfByteChannel {
   public int read(ByteBuffer dst, long position) throws IOException {
     if (mIs == null) {
       throw new IOException("InputStream is null");
+    }
+    // Reject before reading, so a failure cannot leave the stream ahead of mPos.
+    if (dst.isReadOnly()) {
+      throw new ReadOnlyBufferException();
     }
 
     int wanted = dst.remaining();
