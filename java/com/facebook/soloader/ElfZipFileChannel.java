@@ -117,7 +117,7 @@ public class ElfZipFileChannel implements ElfByteChannel {
     if (possible <= 0) {
       return -1;
     }
-    if (wanted > (int) possible) {
+    if (possible < wanted) {
       wanted = (int) possible;
     }
     position(position);
