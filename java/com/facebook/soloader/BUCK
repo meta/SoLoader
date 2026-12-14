@@ -83,7 +83,6 @@ fb_java_library(
         "DoNotOptimize.java",
         "DoNotStripAny.java",
     ],
-    required_for_source_only_abi = True,
     visibility = [
         "PUBLIC",
     ],
