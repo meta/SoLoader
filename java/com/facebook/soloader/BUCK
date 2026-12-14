@@ -42,6 +42,7 @@ fb_core_android_library(
         "//deps:jsr_305",
     ],
     required_for_source_only_abi = True,
+    source_only_abi_deps = [":annotation"],
     visibility = ["PUBLIC"],
     deps = [
         ":mapping-stub",
