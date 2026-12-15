@@ -65,6 +65,13 @@ public abstract class UnpackingSoSource extends DirectorySoSource implements Asy
    */
   protected final boolean mResumableUnpack;
 
+  /**
+   * Whether {@link #prepare} first checks, without the store lock and without any write, that the
+   * store is clean and holds this source's dependencies. Off unless {@link
+   * #setLockFreeCleanCheck} turns it on.
+   */
+  private boolean mLockFreeCleanCheck = false;
+
   @Nullable private String[] mAbis;
 
   protected UnpackingSoSource(Context context, String name, boolean resolveDependencies) {
@@ -116,6 +123,23 @@ public abstract class UnpackingSoSource extends DirectorySoSource implements Asy
   public void setSoSourceAbis(final String[] abis) {
     mAbis = abis;
   }
+
+  /**
+   * Lets {@link #prepare} return without taking the store lock or changing the mode of the store
+   * directory when the store is already clean and holds this source's dependencies. A store that
+   * is not, and a forced refresh, still go through the locked check. The lock-free check compares
+   * dependencies through {@link #depsChanged(byte[], byte[])} only; it does not call an override
+   * of the one-argument {@link #depsChanged(byte[])}.
+   */
+  public void setLockFreeCleanCheck(boolean enabled) {
+    mLockFreeCleanCheck = enabled;
+  }
+
+  /**
+   * Called by {@link #prepare}, in place of {@link #refreshLocked}, when the lock-free check finds
+   * the store up to date.
+   */
+  protected void onStoreUpToDateWithoutLock() {}
 
   public static class Dso {
     public final String name;
@@ -298,6 +322,57 @@ public abstract class UnpackingSoSource extends DirectorySoSource implements Asy
     }
   }
 
+  /**
+   * Whether the store is clean and holds {@code deps}, read without the store lock and without
+   * writing anything.
+   *
+   * <p>A refresh marks the state dirty before it changes the store, and marks it clean only after
+   * it has written everything, whether or not it syncs. So when the state reads clean both before
+   * and after the deps are read, the store held these deps while clean, or a refresh that wrote
+   * them finished in between. A writable store directory means that a prepare is running or did
+   * not finish; the locked check then restores the read-only mode.
+   */
+  private boolean isStoreCleanWithoutLock(byte[] deps) {
+    if (soDirectory.canWrite()) {
+      return false;
+    }
+    final File stateFileName = new File(soDirectory, STATE_FILE_NAME);
+    if (readStateWithoutLock(stateFileName) != STATE_CLEAN) {
+      return false;
+    }
+    final byte[] existingDeps = readDepsWithoutLock();
+    if (existingDeps == null || depsChanged(existingDeps, deps)) {
+      return false;
+    }
+    return readStateWithoutLock(stateFileName) == STATE_CLEAN;
+  }
+
+  private static byte readStateWithoutLock(File stateFileName) {
+    try (RandomAccessFile stateFile = new RandomAccessFile(stateFileName, "r")) {
+      if (stateFile.length() != 1) {
+        return STATE_DIRTY;
+      }
+      return stateFile.readByte();
+    } catch (IOException e) {
+      return STATE_DIRTY;
+    }
+  }
+
+  private @Nullable byte[] readDepsWithoutLock() {
+    final File depsFileName = new File(soDirectory, DEPS_FILE_NAME);
+    try (RandomAccessFile depsFile = new RandomAccessFile(depsFileName, "r")) {
+      final long length = depsFile.length();
+      if (length == 0 || length > Integer.MAX_VALUE) {
+        return null;
+      }
+      byte[] existingDeps = new byte[(int) length];
+      depsFile.readFully(existingDeps);
+      return existingDeps;
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
   private static boolean forceRefresh(int flags) {
     return (flags & SoSource.PREPARE_FLAG_FORCE_REFRESH) != 0;
   }
@@ -457,6 +532,14 @@ public abstract class UnpackingSoSource extends DirectorySoSource implements Asy
   /** Verify or refresh the state of the shared library store. */
   @Override
   public void prepare(int flags) throws IOException {
+    if (mLockFreeCleanCheck
+        && !forceRefresh(flags)
+        && isStoreCleanWithoutLock(getDepsBlock())) {
+      LogUtil.i(TAG, "dso store is up-to-date: " + soDirectory);
+      onStoreUpToDateWithoutLock();
+      return;
+    }
+
     SysUtil.mkdirOrThrow(soDirectory);
 
     if (!soDirectory.canWrite() && !soDirectory.setWritable(true)) {
