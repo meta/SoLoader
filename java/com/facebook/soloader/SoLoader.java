@@ -479,7 +479,7 @@ public class SoLoader {
       SoSource[] finalSoSources = soSources.toArray(new SoSource[soSources.size()]);
       int prepareFlags = makePrepareFlags();
       for (int i = finalSoSources.length; i-- > 0; ) {
-        LogUtil.i(TAG, "Preparing SO source: " + finalSoSources[i]);
+        LogUtil.iFormat(TAG, "Preparing SO source: %s", finalSoSources[i]);
 
         if (SYSTRACE_LIBRARY_LOADING) {
           Api18TraceUtils.beginTraceSection(TAG, "_", finalSoSources[i].getClass().getSimpleName());
@@ -550,7 +550,7 @@ public class SoLoader {
   /** Add DirectApk SoSources for disabling android:extractNativeLibs */
   private static void addDirectApkSoSource(Context context, ArrayList<SoSource> soSources) {
     DirectApkSoSource directApkSoSource = new DirectApkSoSource(context);
-    LogUtil.d(TAG, "validating/adding directApk source: " + directApkSoSource.toString());
+    LogUtil.dFormat(TAG, "validating/adding directApk source: %s", directApkSoSource);
     if (directApkSoSource.isValid()) {
       soSources.add(0, directApkSoSource);
     }
@@ -562,7 +562,7 @@ public class SoLoader {
     // Since we support API 21+, Bionic's built-in resolver suffices for dependency resolution.
 
     SoSource applicationSoSource = new ApplicationSoSource(sApplicationContext, flags);
-    LogUtil.d(TAG, "Adding application source: " + applicationSoSource.toString());
+    LogUtil.dFormat(TAG, "Adding application source: %s", applicationSoSource);
     soSources.add(0, applicationSoSource);
   }
 
@@ -624,7 +624,7 @@ public class SoLoader {
 
   private static void addSystemLoadWrapperSoSource(Context context, ArrayList<SoSource> soSources) {
     SystemLoadWrapperSoSource systemLoadWrapperSoSource = new SystemLoadWrapperSoSource();
-    LogUtil.d(TAG, "adding systemLoadWrapper source: " + systemLoadWrapperSoSource);
+    LogUtil.dFormat(TAG, "adding systemLoadWrapper source: %s", systemLoadWrapperSoSource);
     soSources.add(0, systemLoadWrapperSoSource);
   }
 
