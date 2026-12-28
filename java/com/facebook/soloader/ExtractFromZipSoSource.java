@@ -21,6 +21,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -36,6 +39,20 @@ import javax.annotation.Nullable;
 /** {@link SoSource} that extracts libraries from a zip file to the filesystem. */
 public class ExtractFromZipSoSource extends UnpackingSoSource {
   private static final String TAG = "soloader.ExtractFromZipSoSource";
+
+  private static final int END_RECORD_SIZE = 22;
+  private static final int END_RECORD_SIGNATURE = 0x06054b50;
+  private static final int DIRECTORY_ENTRY_SIZE = 46;
+  private static final int DIRECTORY_ENTRY_SIGNATURE = 0x02014b50;
+  private static final int MAX_DIRECTORY_SIZE = 1024 * 1024;
+  private static final int LIB_SLASH = 0x2f62696c; // "lib/" as a little-endian int
+
+  /**
+   * Whether {@link #hasZippedLibs} first looks for an entry under {@code lib/} in the central
+   * directory of the zip file, and answers false without opening the file as a {@link ZipFile} when
+   * there is none. Off by default.
+   */
+  public static volatile boolean sSkipZipsWithoutLibraries;
 
   protected final File mZipFileName;
   protected final String mZipSearchPattern;
@@ -67,6 +84,58 @@ public class ExtractFromZipSoSource extends UnpackingSoSource {
   }
 
   public boolean hasZippedLibs() throws IOException {
+    // This check has no methods of its own, and its switch has no initializer, which would add a
+    // `<clinit>`: the primary dex of a large app holds SoLoader and can be at its method limit.
+    //
+    // It answers only for a consistent single-disk archive without a comment whose central
+    // directory ends at its end record, as in a signed APK. Any other file is opened below.
+    if (sSkipZipsWithoutLibraries) {
+      try (RandomAccessFile file = new RandomAccessFile(mZipFileName, "r")) {
+        final long endOffset = file.length() - END_RECORD_SIZE;
+        if (endOffset >= 0) {
+          final ByteBuffer end =
+              ByteBuffer.wrap(new byte[END_RECORD_SIZE]).order(ByteOrder.LITTLE_ENDIAN);
+          file.seek(endOffset);
+          file.readFully(end.array());
+          int entriesLeft = end.getShort(10) & 0xffff;
+          final int size = end.getInt(12);
+          final long offset = end.getInt(16) & 0xffffffffL;
+          if (end.getInt(0) == END_RECORD_SIGNATURE
+              && end.getInt(4) == 0 // the number of this disk and of the directory's disk
+              && (end.getShort(8) & 0xffff) == entriesLeft
+              && entriesLeft != 0xffff // zip64
+              && end.getShort(20) == 0 // the comment length
+              && size >= 0
+              && size <= MAX_DIRECTORY_SIZE
+              && offset + size == endOffset) {
+            final ByteBuffer directory =
+                ByteBuffer.wrap(new byte[size]).order(ByteOrder.LITTLE_ENDIAN);
+            file.seek(offset);
+            file.readFully(directory.array());
+            int pos = 0;
+            while (pos + DIRECTORY_ENTRY_SIZE <= size
+                && directory.getInt(pos) == DIRECTORY_ENTRY_SIGNATURE) {
+              final int name = pos + DIRECTORY_ENTRY_SIZE;
+              final int nameLength = directory.getShort(pos + 28) & 0xffff;
+              if (nameLength >= 4 && directory.getInt(name) == LIB_SLASH) {
+                break;
+              }
+              pos =
+                  name
+                      + nameLength
+                      + (directory.getShort(pos + 30) & 0xffff) // the extra field
+                      + (directory.getShort(pos + 32) & 0xffff); // the entry's comment
+              entriesLeft--;
+            }
+            if (pos == size && entriesLeft == 0) {
+              return false;
+            }
+          }
+        }
+      } catch (IOException | RuntimeException e) {
+        LogUtil.w(TAG, "Failed to read the directory of " + mZipFileName, e);
+      }
+    }
     try (ZipUnpacker u = new ZipUnpacker(this)) {
       return u.computeDsosFromZip().length != 0;
     }
