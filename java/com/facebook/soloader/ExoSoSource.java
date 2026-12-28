@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -69,6 +70,7 @@ public final class ExoSoSource extends UnpackingSoSource {
       File exoDir = new File(mExoRoot, context.getPackageName() + "/native-libs/");
 
       ArrayList<FileDso> providedLibraries = new ArrayList<>();
+      Set<String> providedNames = new HashSet<>();
 
       Set<String> librariesAbiSet = new LinkedHashSet<>();
 
@@ -99,16 +101,7 @@ public final class ExoSoSource extends UnpackingSoSource {
             }
 
             String soName = line.substring(0, sep) + ".so";
-            int nrAlreadyProvided = providedLibraries.size();
-            boolean found = false;
-            for (int i = 0; i < nrAlreadyProvided; ++i) {
-              if (providedLibraries.get(i).name.equals(soName)) {
-                found = true;
-                break;
-              }
-            }
-
-            if (found) {
+            if (!providedNames.add(soName)) {
               continue;
             }
 
