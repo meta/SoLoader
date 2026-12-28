@@ -33,8 +33,16 @@ import java.util.Set;
 /** {@link SoSource} that retrieves libraries from an exopackage repository. */
 public final class ExoSoSource extends UnpackingSoSource {
 
+  private final File mExoRoot;
+
   public ExoSoSource(Context context, String name) {
+    this(context, name, new File("/data/local/tmp/exopackage"));
+  }
+
+  /** For tests, which cannot write to {@code /data/local/tmp}. */
+  ExoSoSource(Context context, String name, File exoRoot) {
     super(context, name);
+    mExoRoot = exoRoot;
   }
 
   @Override
@@ -58,8 +66,7 @@ public final class ExoSoSource extends UnpackingSoSource {
 
     ExoUnpacker(final UnpackingSoSource soSource) throws IOException {
       Context context = mContext;
-      File exoDir =
-          new File("/data/local/tmp/exopackage/" + context.getPackageName() + "/native-libs/");
+      File exoDir = new File(mExoRoot, context.getPackageName() + "/native-libs/");
 
       ArrayList<FileDso> providedLibraries = new ArrayList<>();
 
