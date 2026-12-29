@@ -479,7 +479,7 @@ public class SoLoader {
       SoSource[] finalSoSources = soSources.toArray(new SoSource[soSources.size()]);
       int prepareFlags = makePrepareFlags();
       for (int i = finalSoSources.length; i-- > 0; ) {
-        LogUtil.iFormat(TAG, "Preparing SO source: %s", finalSoSources[i]);
+        LogUtil.dFormat(TAG, "Preparing SO source: %s", finalSoSources[i]);
 
         if (SYSTRACE_LIBRARY_LOADING) {
           Api18TraceUtils.beginTraceSection(TAG, "_", finalSoSources[i].getClass().getSimpleName());
