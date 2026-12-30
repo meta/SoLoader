@@ -39,11 +39,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Enumeration;
 import java.util.Stack;
 import java.util.TreeSet;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 import javax.annotation.Nullable;
 
 public final class SysUtil {
@@ -265,25 +262,6 @@ public final class SysUtil {
     public static boolean isDisabledExtractNativeLibs(@Nullable Context context) {
       return context != null
           && (context.getApplicationInfo().flags & ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS) == 0;
-    }
-
-    private static boolean isApkUncompressedDso(Context context) throws IOException {
-      File apkFile = new File(context.getApplicationInfo().sourceDir);
-      try (ZipFile mZipFile = new ZipFile(apkFile)) {
-        Enumeration<? extends ZipEntry> entries = mZipFile.entries();
-        while (entries.hasMoreElements()) {
-          ZipEntry entry = entries.nextElement();
-          if (entry != null
-              && entry.getName().endsWith(".so")
-              && entry.getName().contains("/lib")
-              // Skip the dso files in assets folder
-              && !entry.getName().startsWith("assets/")) {
-            // Checking one dso item is good enough.
-            return entry.getMethod() == ZipEntry.STORED;
-          }
-        }
-      }
-      return false;
     }
   }
 

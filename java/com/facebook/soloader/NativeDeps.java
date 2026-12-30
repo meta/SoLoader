@@ -21,6 +21,9 @@ import android.content.Context;
 import android.os.StrictMode;
 import com.facebook.soloader.observer.ObserverHolder;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -30,6 +33,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import javax.annotation.Nullable;
 
 /**
@@ -45,6 +50,7 @@ public final class NativeDeps {
   private static final int INITIAL_HASH = 5381;
   private static final int WAITING_THREADS_WARNING_THRESHOLD = 3;
   private static final String LOG_TAG = "SoLoader[NativeDeps]";
+  private static final String NATIVE_DEPS_FILE_APK_PATH = "assets/native_deps.txt";
 
   private static volatile boolean sInitialized = false;
   private static @Nullable byte[] sEncodedDeps;
@@ -205,9 +211,28 @@ public final class NativeDeps {
 
   private static boolean initDeps(final Context context) throws IOException {
     verifyUninitialized();
-    byte[] depsBytes = NativeDepsUnpacker.readNativeDepsFromApk(context);
+    byte[] depsBytes = readNativeDepsFromApk(context);
 
     return processDepsBytes(depsBytes);
+  }
+
+  static byte[] readNativeDepsFromApk(Context context) throws IOException {
+    File apk = new File(context.getApplicationInfo().sourceDir);
+    try (ZipFile zipFile = new ZipFile(apk)) {
+      ZipEntry nativeDepsEntry = zipFile.getEntry(NATIVE_DEPS_FILE_APK_PATH);
+      if (nativeDepsEntry == null) {
+        throw new FileNotFoundException("Could not find native_deps file in APK");
+      }
+
+      try (InputStream nativeDepsIs = zipFile.getInputStream(nativeDepsEntry)) {
+        if (nativeDepsIs == null) {
+          throw new FileNotFoundException("Failed to read native_deps file from APK");
+        }
+        byte[] deps = new byte[(int) nativeDepsEntry.getSize()];
+        new DataInputStream(nativeDepsIs).readFully(deps);
+        return deps;
+      }
+    }
   }
 
   // Given the offset where the dependencies for a library begin in
