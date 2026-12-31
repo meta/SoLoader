@@ -20,10 +20,12 @@ import android.content.Context;
 import com.facebook.soloader.UnpackingSoSource.Dso;
 import com.facebook.soloader.UnpackingSoSource.InputDso;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -54,6 +56,27 @@ public final class ExoSoSource extends UnpackingSoSource {
   @Override
   protected MessageDigest getHashingAlgorithm() throws NoSuchAlgorithmException {
     return MessageDigest.getInstance("SHA-1");
+  }
+
+  /**
+   * The metadata as it is. {@code buck2 install} puts the libraries into the store itself, and then
+   * saves the metadata there in the same way, so that {@link #prepare} finds nothing to copy.
+   */
+  @Override
+  protected byte[] getDepsBlock() throws IOException {
+    ByteArrayOutputStream deps = new ByteArrayOutputStream();
+    for (String abi : SysUtil.getSupportedAbis()) {
+      File metadata =
+          new File(mExoRoot, mContext.getPackageName() + "/native-libs/" + abi + "/metadata.txt");
+      if (metadata.isFile()) {
+        try (RandomAccessFile file = new RandomAccessFile(metadata, "r")) {
+          byte[] contents = new byte[(int) file.length()];
+          file.readFully(contents);
+          deps.write(contents);
+        }
+      }
+    }
+    return deps.toByteArray();
   }
 
   @Override
